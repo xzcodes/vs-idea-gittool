@@ -223,6 +223,7 @@ a:hover,
 }
 .toolbar .spacer {
   flex: 1;
+  min-width: 0;
 }
 .toolbar-separator {
   width: 1px;

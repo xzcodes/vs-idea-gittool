@@ -283,7 +283,16 @@ export function LogTable() {
                         <div key={col} class="cell subject" data-col={col}>
                           <GraphCell row={r.g} width={gw} head={repo ? r.h === repo.head.hash : r.h === s.head.hash} onJump={h => void jumpTo(h)} />
                           {settings.refsOnLeft && <RefLabels labels={labels} left />}
-                          <span class="subject-text" data-tip={r.s.length > 80 ? r.s : undefined}>
+                          <span
+                            class="subject-text"
+                            data-tip={r.s.length > 80 ? r.s : undefined}
+                            onMouseOver={e => {
+                              // Show the full commit subject whenever it is ellipsized by a narrow column (issue #52).
+                              const el = e.currentTarget as HTMLElement;
+                              if (el.scrollWidth > el.clientWidth || r.s.length > 80) el.setAttribute('data-tip', r.s);
+                              else el.removeAttribute('data-tip');
+                            }}
+                          >
                             {r.s}
                           </span>
                           {!settings.refsOnLeft && <RefLabels labels={labels} />}

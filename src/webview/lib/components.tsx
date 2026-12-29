@@ -168,6 +168,21 @@ export function Split({
 }) {
   const [size, setSize] = useState<number>(() => persisted(`split:${persistKey}`, initial));
   const ref = useRef<HTMLDivElement>(null);
+  // Keep both panes usable when the tool window is resized narrower than the saved pane size.
+  useLayoutEffect(() => {
+    const el = ref.current!;
+    const clamp = () => {
+      const total = vertical ? el.clientHeight : el.clientWidth;
+      if (total <= 0) return;
+      const max = Math.max(min, total - min);
+      const next = Math.max(Math.min(min, total / 2), Math.min(max, size));
+      if (next !== size) setSize(next);
+    };
+    clamp();
+    const ro = new ResizeObserver(clamp);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [size, vertical, min]);
   const onDown = (e: MouseEvent) => {
     e.preventDefault();
     const rect = ref.current!.getBoundingClientRect();
