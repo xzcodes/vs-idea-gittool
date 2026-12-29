@@ -4,7 +4,7 @@ import type { PathTreeNode } from '../../shared/logProtocol';
 import { Icon } from '../lib/icons';
 import { t } from '../lib/l10n';
 import { call } from '../lib/rpc';
-import { setPaths } from './pathFilterUtil';
+import { rememberPaths, setPaths } from './pathFilterUtil';
 import { store } from './store';
 
 function TreeDialog({ close }: { close: () => void }) {
@@ -74,7 +74,7 @@ function TreeDialog({ close }: { close: () => void }) {
         </div>
         <div class="path-tree-footer">
           <button class="btn" onClick={close}>{t('Cancel')}</button>
-          <button class="btn primary" onClick={() => (setPaths(selected), close())}>{t('OK')}</button>
+          <button class="btn primary" onClick={() => (rememberPaths(selected), setPaths(selected), close())}>{t('OK')}</button>
         </div>
       </div>
     </div>
