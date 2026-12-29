@@ -1321,5 +1321,8 @@
   "API key for {0}": "{0} 的 API 密钥",
   "Empty to send no API key (for internal gateways)": "留空表示不发送 API 密钥（适用于内部网关）",
   "API key stored.": "API 密钥已存储。",
-  "API key removed.": "API 密钥已删除。"
+  "API key removed.": "API 密钥已删除。",
+  "Show All Filters": "显示全部筛选",
+  "Filter paths": "筛选路径",
+  "No paths found": "未找到路径"
 }

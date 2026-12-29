@@ -15,7 +15,8 @@ export interface MenuItem {
   /** Secondary text after the label. */
   hint?: string;
   children?: MenuEntry[];
-  action?: () => void;
+  /** Receives the anchor of the clicked row, so an action can open a follow-up popup. */
+  action?: (anchor?: Anchor) => void;
   separator?: undefined;
 }
 
@@ -171,9 +172,10 @@ function MenuList({ entries, close, title, searchable, depth = 0 }: { entries: M
     return e && isItem(e) && !e.disabled;
   };
 
-  const activate = (i: number) => {
+  const activate = (i: number, ev?: MouseEvent) => {
     const e = visible[i];
     if (!e || !isItem(e) || e.disabled) return;
+    const row = listRef.current?.querySelector(`[data-index="${i}"]`);
     if (e.children) {
       // Submenus open on click (or Enter / →) only, never on hover: a submenu popping up under a passing pointer
       // gets its items clicked by accident (issue #25). Clicking the open submenu's row again closes it.
@@ -181,13 +183,12 @@ function MenuList({ entries, close, title, searchable, depth = 0 }: { entries: M
         setSubmenu(null);
         return;
       }
-      const row = listRef.current?.querySelector(`[data-index="${i}"]`);
       const popup = listRef.current?.closest('.popup');
       if (row && popup) setSubmenu({ index: i, row: row.getBoundingClientRect(), parent: popup.getBoundingClientRect() });
       return;
     }
     close();
-    e.action?.();
+    e.action?.(ev ? anchorAt(ev) : row ? anchorBelow(row) : undefined);
   };
 
   useEffect(() => {
@@ -251,7 +252,7 @@ function MenuList({ entries, close, title, searchable, depth = 0 }: { entries: M
             data-index={i}
             class={`menu-item ${i === active || submenu?.index === i ? 'active' : ''} ${e.disabled ? 'disabled' : ''}`}
             onMouseEnter={() => setActive(i)}
-            onClick={() => activate(i)}
+            onClick={e => activate(i, e)}
           >
             <span class="menu-icon">{e.checked ? <Icon name="actions/checked" /> : e.icon ? <Icon name={e.icon} /> : null}</span>
             <span class="menu-text">

@@ -156,6 +156,10 @@ export async function handle(method, params) {
       return { inHead: true, pushed: false, hasMerges: false, isHead: false, refs: [], operation: 'none', webUrl: 'https://github.com/detachhead/rebased/commit/x' };
     case 'authors':
       return ['detachhead <detachhead@users.noreply.github.com>', 'Tomasz Blachut <t@x>'];
+    case 'pathOptions':
+      return files;
+    case 'setFilters':
+      return { total: rows.length, done: true, title: 'Log: on HEAD in' };
     default:
       return null;
   }

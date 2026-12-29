@@ -1,11 +1,14 @@
-import { useEffect, useRef, useState } from 'preact/hooks';
+import { createPortal } from 'preact/compat';
+import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import type { LogFiltersDto } from '../../shared/logProtocol';
 import { ActionButton } from '../lib/components';
 import { Icon } from '../lib/icons';
 import { t } from '../lib/l10n';
-import { anchorBelow, MenuEntry, showMenu } from '../lib/menu';
+import { Anchor, anchorBelow, MenuEntry, closePopup, showMenu } from '../lib/menu';
 import { call, persist, persisted } from '../lib/rpc';
+import { computeToolbarLayout, FilterBarLayout } from './filterBarLayout';
 import { graphOptionsMenu, runCommitAction, viewOptionsMenu } from './menus';
+import { showPathsPopup } from './pathsPopup';
 import { store, useStore } from './store';
 
 function recent(key: string): string[][] {
@@ -23,10 +26,10 @@ function setFilter(patch: Partial<LogFiltersDto>) {
 }
 
 /** One filter component: "Branch", or "Branch: master ×" when set (VcsLogPopupComponent). */
-function FilterChip({ name, value, onOpen, onClear, tip }: { name: string; value?: string; onOpen: (el: HTMLElement) => void; onClear: () => void; tip: string }) {
+function FilterChip({ name, value, onOpen, onClear, tip }: { name: string; value?: string; onOpen: (anchor: Anchor) => void; onClear: () => void; tip: string }) {
   const ref = useRef<HTMLSpanElement>(null);
   return (
-    <span class={`filter-chip ${value ? 'active' : ''}`} ref={ref} data-tip={tip} onClick={() => onOpen(ref.current!)}>
+    <span class={`filter-chip ${value ? 'active' : ''}`} ref={ref} data-tip={tip} onClick={() => onOpen(anchorBelow(ref.current!))}>
       {value ? (
         <>
           <span>{name}:&nbsp;</span>
@@ -183,46 +186,6 @@ function dateMenu(): MenuEntry[] {
   ];
 }
 
-function pathsMenu(): MenuEntry[] {
-  const rec = recent('paths');
-  const entries: MenuEntry[] = [
-    {
-      label: t('Select…'),
-      action: async () => {
-        const v = await call<string[] | undefined>('pickPaths');
-        if (v?.length) {
-          remember('paths', v);
-          setFilter({ paths: v });
-        }
-      },
-    },
-  ];
-  if (rec.length) {
-    entries.push({ separator: true, label: t('Recent') });
-    for (const r of rec) entries.push({ label: r.join(', '), action: () => setFilter({ paths: r }) });
-  }
-  if (store.init.multi) {
-    // Roots of the multi-root log (VcsLogStructureFilter roots). Shown roots are checked.
-    const all = store.repos.map(r => r.root);
-    const shown = store.filters.roots?.length ? store.filters.roots : all;
-    entries.push({ separator: true, label: t('Roots') });
-    for (const r of store.repos) {
-      const on = shown.includes(r.root);
-      entries.push({
-        label: r.name,
-        checked: on,
-        hint: r.root,
-        action: () => {
-          const next = on ? shown.filter(x => x !== r.root) : [...shown, r.root];
-          if (!next.length) return;
-          setFilter({ roots: next.length === all.length ? [] : next });
-        },
-      });
-    }
-  }
-  return entries;
-}
-
 function pathsText(f: LogFiltersDto): string | undefined {
   const names = (f.roots ?? []).map(root => store.repos.find(r => r.root === root)?.name ?? root);
   const paths = f.paths.map(p => (p.startsWith('/') || /^[a-zA-Z]:/.test(p) ? p.slice(p.replace(/\\/g, '/').lastIndexOf('/') + 1) : p));
@@ -243,53 +206,416 @@ function dateText(f: LogFiltersDto) {
   return undefined;
 }
 
+interface ChipDef {
+  id: string;
+  name: string;
+  value?: string;
+  tip: string;
+  entries?: () => MenuEntry[] | Promise<MenuEntry[]>;
+  /** Custom popup instead of a standard menu (e.g. the multi-select Paths filter). */
+  open?: (anchor: Anchor) => void;
+  onClear: () => void;
+}
+
+interface ButtonDef {
+  id: string;
+  icon: string;
+  tip: string;
+  shortcut?: string;
+  disabled?: boolean;
+  toggled?: boolean;
+  menu?: () => MenuEntry[];
+  onClick?: () => void;
+}
+
+type ToolbarGroup = { id: string; separator?: boolean; chip?: ChipDef; button?: ButtonDef };
+
+/**
+ * Log toolbar with IntelliJ-style overflow: when the tool window is narrow, the filter chips
+ * collapse into a single ">" arrow next to the search field. Hovering the arrow or the area
+ * to the right of the search field reveals the full filter bar in a floating panel.
+ */
+function CollapsibleToolbar({ chips, actions }: { chips: ToolbarGroup[]; actions: ToolbarGroup[] }) {
+  const barRef = useRef<HTMLDivElement>(null);
+  const searchRef = useRef<HTMLDivElement>(null);
+  const arrowRef = useRef<HTMLButtonElement>(null);
+  const chipsRef = useRef<HTMLDivElement>(null);
+  const actionsRef = useRef<HTMLDivElement>(null);
+  const tailRef = useRef<HTMLDivElement>(null);
+  const panelRef = useRef<HTMLDivElement>(null);
+  const [layout, setLayout] = useState<FilterBarLayout>('full');
+  const [panelOpen, setPanelOpen] = useState(false);
+  const [pinned, setPinned] = useState(false);
+  const [panelLeft, setPanelLeft] = useState(0);
+  const [panelTop, setPanelTop] = useState(0);
+  const [panelMaxWidth, setPanelMaxWidth] = useState(600);
+  const closeTimer = useRef<number>();
+  const hoverTimer = useRef<number>();
+  const suppressHover = useRef(false);
+  /** Chip hover menus are only armed after a real pointer move inside the panel. */
+  const hoverArmed = useRef(false);
+  const armedAt = useRef(0);
+  const armHover = (e: MouseEvent) => {
+    // Ignore the move that entered the tail and caused the panel to open.
+    if (e.timeStamp <= armedAt.current) return;
+    hoverArmed.current = true;
+    document.removeEventListener('mousemove', armHover);
+  };
+
+  const cancelClose = () => clearTimeout(closeTimer.current);
+  const cancelHover = () => clearTimeout(hoverTimer.current);
+
+  /** Prevent hover from immediately reopening the panel, until the pointer moves outside the toolbar. */
+  const suppressHoverUntilOutside = () => {
+    suppressHover.current = true;
+    const onMove = (e: MouseEvent) => {
+      const t = e.target as Element;
+      if (tailRef.current?.contains(t) || panelRef.current?.contains(t)) return;
+      suppressHover.current = false;
+      document.removeEventListener('mousemove', onMove, true);
+    };
+    document.addEventListener('mousemove', onMove, true);
+  };
+
+  const scheduleClose = () => {
+    cancelClose();
+    cancelHover();
+    const check = (tries: number) => {
+      const popup = document.querySelector('#popup-host .popup');
+      const hovering = [tailRef.current, panelRef.current, popup].some(el => el?.matches(':hover'));
+      // Keep the panel visible while the pointer is still in the toolbar, the panel or an open filter popup.
+      if (hovering) {
+        if (tries > 0) closeTimer.current = window.setTimeout(() => check(tries - 1), 250);
+        return;
+      }
+      if (pinned) return;
+      closePopup();
+      setPanelOpen(false);
+    };
+    closeTimer.current = window.setTimeout(() => check(12), 220);
+  };
+
+  const openPanel = () => {
+    if (layout === 'full' || suppressHover.current) return;
+    cancelClose();
+    hoverArmed.current = false;
+    armedAt.current = performance.now();
+    document.addEventListener('mousemove', armHover);
+    const bar = barRef.current;
+    const arrow = arrowRef.current;
+    if (bar && arrow) {
+      const r = arrow.getBoundingClientRect();
+      setPanelLeft(r.left);
+      setPanelTop(bar.getBoundingClientRect().top + 2);
+      setPanelMaxWidth(Math.max(80, window.innerWidth - r.left - 4));
+    }
+    setPanelOpen(true);
+  };
+
+  const openChip = (def: ChipDef, anchor?: Anchor) => {
+    if (!anchor) return;
+    if (def.open) {
+      def.open(anchor);
+      return;
+    }
+    void Promise.resolve(def.entries!()).then(entries =>
+      showMenu(def.value ? [{ label: t('Clear'), action: def.onClear }, { separator: true }, ...entries] : entries, anchor),
+    );
+  };
+
+  const openButton = (def: ButtonDef, anchor?: Anchor) => {
+    if (def.menu) showMenu(def.menu(), anchor!);
+    else def.onClick?.();
+  };
+
+  const scheduleHover = (fn: () => void) => {
+    cancelHover();
+    if (pinned || !hoverArmed.current) return;
+    hoverTimer.current = window.setTimeout(fn, 220);
+  };
+
+  // Measure the natural widths of the groups and decide how much must collapse.
+  useLayoutEffect(() => {
+    const measure = () => {
+      const bar = barRef.current;
+      const search = searchRef.current;
+      const chips = chipsRef.current;
+      const actions = actionsRef.current;
+      const arrow = arrowRef.current;
+      if (!bar || !search || !chips || !actions || !arrow) return;
+      bar.classList.remove('layout-full', 'layout-chips', 'layout-all');
+      bar.classList.add('measuring');
+      const cs = getComputedStyle(bar);
+      const gap = parseFloat(cs.columnGap || cs.gap || '0') || 0;
+      const pad = (parseFloat(cs.paddingLeft) || 0) + (parseFloat(cs.paddingRight) || 0);
+      const next = computeToolbarLayout(
+        bar.clientWidth - pad,
+        search.getBoundingClientRect().width,
+        chips.getBoundingClientRect().width,
+        actions.getBoundingClientRect().width,
+        arrow.getBoundingClientRect().width,
+        gap,
+      );
+      bar.classList.remove('measuring');
+      bar.classList.add(`layout-${next}`);
+      setLayout(prev => {
+        if (prev !== next) setPanelOpen(false);
+        return next;
+      });
+    };
+    measure();
+    const ro = new ResizeObserver(measure);
+    ro.observe(barRef.current!);
+    return () => ro.disconnect();
+  }, [chips, actions]);
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && panelOpen) {
+        cancelClose();
+        suppressHoverUntilOutside();
+        setPanelOpen(false);
+        setPinned(false);
+        closePopup();
+      }
+    };
+    document.addEventListener('keydown', onKey, true);
+    return () => {
+      document.removeEventListener('keydown', onKey, true);
+      document.removeEventListener('mousemove', armHover);
+    };
+  }, [panelOpen]);
+
+  const renderGroup = (g: ToolbarGroup, inPanel: boolean) => {
+    if (g.separator) return <span class="toolbar-separator" key={g.id} />;
+    if (g.chip) {
+      const def = g.chip;
+      const node = (
+        <FilterChip
+          name={def.name}
+          value={def.value}
+          tip={def.tip}
+          onOpen={anchor => openChip(def, anchor)}
+          onClear={def.onClear}
+        />
+      );
+      if (!inPanel) return <span key={g.id}>{node}</span>;
+      return (
+        <span
+          key={g.id}
+          class="filter-panel-item"
+          onMouseEnter={e => {
+            const el = e.currentTarget;
+            scheduleHover(() => openChip(def, anchorBelow(el)));
+          }}
+          onMouseLeave={cancelHover}
+        >
+          {node}
+        </span>
+      );
+    }
+    const def = g.button!;
+    const node = (
+      <ActionButton
+        icon={def.icon}
+        tip={def.tip}
+        shortcut={def.shortcut}
+        disabled={def.disabled}
+        toggled={def.toggled}
+        menu={def.menu}
+        onClick={def.onClick}
+      />
+    );
+    if (!inPanel) return <span key={g.id}>{node}</span>;
+    return (
+      <span
+        key={g.id}
+        class="filter-panel-item"
+        onMouseEnter={e => {
+          if (!def.menu) return;
+          const el = e.currentTarget;
+          scheduleHover(() => openButton(def, anchorBelow(el)));
+        }}
+        onMouseLeave={cancelHover}
+      >
+        {node}
+      </span>
+    );
+  };
+
+  const panelGroups = [...(layout === 'full' ? [] : chips), ...(layout === 'all' ? [{ id: 'panel-sep', separator: true }, ...actions] : [])];
+
+  return (
+    <div class={`filter-bar layout-${layout}`} ref={barRef}>
+      <div class="filter-search" ref={searchRef}>
+        <SearchField />
+      </div>
+      <div
+        class="filter-tail"
+        ref={tailRef}
+        onMouseEnter={openPanel}
+        onMouseLeave={() => {
+          suppressHover.current = false;
+          scheduleClose();
+        }}
+      >
+        <button
+          ref={arrowRef}
+          class="action-button filter-overflow-toggle"
+          data-tip={t('Show All Filters')}
+          aria-label={t('Show All Filters')}
+          onClick={() => {
+            if (panelOpen && pinned) {
+              suppressHoverUntilOutside();
+              setPinned(false);
+              setPanelOpen(false);
+              closePopup();
+            } else {
+              suppressHover.current = false;
+              setPinned(true);
+              openPanel();
+            }
+          }}
+        >
+          <Icon name="general/chevronRight" />
+        </button>
+        <div class="filter-chips" ref={chipsRef}>
+          {chips.map(g => renderGroup(g, false))}
+        </div>
+        <span class="spacer" />
+        <div class="filter-actions" ref={actionsRef}>
+          {actions.map(g => renderGroup(g, false))}
+        </div>
+      </div>
+      {panelOpen &&
+        layout !== 'full' &&
+        createPortal(
+          <div
+            class="filter-overflow-panel"
+            ref={panelRef}
+            style={{ left: `${panelLeft}px`, top: `${panelTop}px`, maxWidth: `${panelMaxWidth}px` }}
+            onMouseEnter={cancelClose}
+            onMouseLeave={scheduleClose}
+          >
+            {panelGroups.map(g => renderGroup(g, true))}
+            <button
+              class="action-button filter-overflow-close"
+              data-tip={t('Close')}
+              aria-label={t('Close')}
+              onClick={() => {
+                cancelClose();
+                suppressHoverUntilOutside();
+                setPinned(false);
+                setPanelOpen(false);
+                closePopup();
+              }}
+            >
+              <Icon name="general/closeSmall" />
+            </button>
+          </div>,
+          document.body,
+        )}
+    </div>
+  );
+}
+
 /** Left part of the log toolbar: text filter, filter components, graph options and new tab. */
 export function FilterBar({ onGoTo }: { onGoTo: () => void }) {
   const s = useStore();
   const f = s.filters;
-  const graphRef = useRef<HTMLSpanElement>(null);
   const history = s.init.mode === 'history';
   const selectedNotInHead = s.selectedRows().some(r => !r.b);
-  return (
-    <div class="filter-bar">
-      <div class="filters">
-        <SearchField />
-        <FilterChip
-          name={t('Branch')}
-          tip={t('Filter by Branch')}
-          value={f.branches.length ? f.branches.join(', ') : undefined}
-          onOpen={el => showMenu(branchMenu(), anchorBelow(el))}
-          onClear={() => setFilter({ branches: [] })}
-        />
-        {!history && <FilterChip name={t('User')} tip={t('Filter by User')} value={f.users.length ? f.users.join(', ') : undefined} onOpen={async el => showMenu(await userMenu(), anchorBelow(el))} onClear={() => setFilter({ users: [] })} />}
-        {!history && <FilterChip name={t('Date')} tip={t('Filter by Date')} value={dateText(f)} onOpen={el => showMenu(dateMenu(), anchorBelow(el))} onClear={() => setFilter({ since: undefined, until: undefined })} />}
-        {!history && (
-          <FilterChip name={t('Paths')} tip={t('Filter by Paths')} value={pathsText(f)} onOpen={el => showMenu(pathsMenu(), anchorBelow(el))} onClear={() => setFilter({ paths: [], roots: [] })} />
-        )}
-        {!history && (
-          <span ref={graphRef}>
-            <ActionButton icon="vcslog/intelliSort" tip={t('Graph Options')} toggled={s.options.sort !== 'date' || s.options.firstParent || !!s.options.noMerges || !!s.options.collapseLinear} menu={graphOptionsMenu} />
-          </span>
-        )}
-        {!history && <span class="toolbar-separator" />}
-        {!history && <ActionButton icon="general/openNewTab" tip={t('Open New Git Log Tab')} shortcut="Alt+G" onClick={() => void call('newTab', { filters: store.filters })} />}
-      </div>
-      {history ? (
-        <>
-          <ActionButton icon="general/refresh" tip={t('Refresh')} onClick={() => void call('refreshRepo').then(() => store.setFilters(store.filters))} />
-          <ActionButton icon="vcs/diff" tip={t('Show Diff')} shortcut="Ctrl+D" disabled={!s.selection.size} onClick={() => runCommitAction('historyDiff')} />
-          <ActionButton icon="vcs/changes" tip={t('Show All Affected Files')} disabled={s.selection.size !== 1} onClick={() => runCommitAction('showDiff')} />
-          <ActionButton icon="general/show" tip={t('View Options')} menu={viewOptionsMenu} />
-          <ActionButton icon="toolwindows/vcs" tip={t('Show in VCS Log')} disabled={s.selection.size !== 1} onClick={() => runCommitAction('showInLog')} />
-        </>
-      ) : (
-        <>
-          <ActionButton icon="general/refresh" tip={t('Refresh')} shortcut="Ctrl+F5" onClick={() => void call('refreshRepo').then(() => store.setFilters(store.filters))} />
-          <ActionButton icon="dvcs/cherryPick" tip={t('Cherry-Pick')} disabled={!selectedNotInHead || s.head.operation !== 'none'} onClick={() => runCommitAction('cherryPick')} />
-          <ActionButton icon="general/show" tip={t('View Options')} menu={viewOptionsMenu} />
-          <ActionButton icon="general/search" tip={t('Go To Hash/Branch/Tag')} shortcut="Ctrl+F" onClick={onGoTo} />
-        </>
-      )}
-    </div>
-  );
+  const branchesValue = f.branches.length ? f.branches.join(', ') : undefined;
+  const usersValue = f.users.length ? f.users.join(', ') : undefined;
+  const dateValue = dateText(f);
+  const pathsValue = pathsText(f);
+  const graphToggled = s.options.sort !== 'date' || s.options.firstParent || !!s.options.noMerges || !!s.options.collapseLinear;
+  const refresh = () => void call('refreshRepo').then(() => store.setFilters(store.filters));
+
+  const chips: ToolbarGroup[] = [
+    {
+      id: 'branch',
+      chip: {
+        id: 'branch',
+        name: t('Branch'),
+        value: branchesValue,
+        tip: t('Filter by Branch'),
+        entries: branchMenu,
+        onClear: () => setFilter({ branches: [] }),
+      },
+    },
+    ...(history
+      ? []
+      : [
+          {
+            id: 'user',
+            chip: {
+              id: 'user',
+              name: t('User'),
+              value: usersValue,
+              tip: t('Filter by User'),
+              entries: userMenu,
+              onClear: () => setFilter({ users: [] }),
+            },
+          },
+          {
+            id: 'date',
+            chip: {
+              id: 'date',
+              name: t('Date'),
+              value: dateValue,
+              tip: t('Filter by Date'),
+              entries: dateMenu,
+              onClear: () => setFilter({ since: undefined, until: undefined }),
+            },
+          },
+          {
+            id: 'paths',
+            chip: {
+              id: 'paths',
+              name: t('Paths'),
+              value: pathsValue,
+              tip: t('Filter by Paths'),
+              open: showPathsPopup,
+              onClear: () => setFilter({ paths: [], roots: [] }),
+            },
+          },
+          {
+            id: 'graph',
+            button: { id: 'graph', icon: 'vcslog/intelliSort', tip: t('Graph Options'), toggled: graphToggled, menu: graphOptionsMenu },
+          },
+          { id: 'sep1', separator: true },
+          {
+            id: 'newTab',
+            button: { id: 'newTab', icon: 'general/openNewTab', tip: t('Open New Git Log Tab'), shortcut: 'Alt+G', onClick: () => void call('newTab', { filters: store.filters }) },
+          },
+        ]),
+  ];
+
+  const actions: ToolbarGroup[] = [
+    { id: 'refresh', button: { id: 'refresh', icon: 'general/refresh', tip: t('Refresh'), shortcut: 'Ctrl+F5', onClick: refresh } },
+    ...(history
+      ? [
+          { id: 'historyDiff', button: { id: 'historyDiff', icon: 'vcs/diff', tip: t('Show Diff'), shortcut: 'Ctrl+D', disabled: !s.selection.size, onClick: () => runCommitAction('historyDiff') } },
+          { id: 'historyFiles', button: { id: 'historyFiles', icon: 'vcs/changes', tip: t('Show All Affected Files'), disabled: s.selection.size !== 1, onClick: () => runCommitAction('showDiff') } },
+          { id: 'viewOptions', button: { id: 'viewOptions', icon: 'general/show', tip: t('View Options'), menu: viewOptionsMenu } },
+          { id: 'showInLog', button: { id: 'showInLog', icon: 'toolwindows/vcs', tip: t('Show in VCS Log'), disabled: s.selection.size !== 1, onClick: () => runCommitAction('showInLog') } },
+        ]
+      : [
+          {
+            id: 'cherryPick',
+            button: {
+              id: 'cherryPick',
+              icon: 'dvcs/cherryPick',
+              tip: t('Cherry-Pick'),
+              disabled: !selectedNotInHead || s.head.operation !== 'none',
+              onClick: () => runCommitAction('cherryPick'),
+            },
+          },
+          { id: 'viewOptions', button: { id: 'viewOptions', icon: 'general/show', tip: t('View Options'), menu: viewOptionsMenu } },
+          { id: 'goTo', button: { id: 'goTo', icon: 'general/search', tip: t('Go To Hash/Branch/Tag'), shortcut: 'Ctrl+F', onClick: onGoTo } },
+        ]),
+  ];
+
+  return <CollapsibleToolbar chips={chips} actions={actions} />;
 }

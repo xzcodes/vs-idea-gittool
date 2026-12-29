@@ -150,6 +150,7 @@ export class LogTab implements vscode.Disposable {
       branchAction: (p: { id: string; name: string; type: string; root?: string; roots?: string[] }) => this.branchAction(p.id, p.name, p.type, p.root, p.roots),
       command: (p: { id: string; args?: unknown }) => vscode.commands.executeCommand(p.id, p.args),
       pickPaths: () => this.pickPaths(),
+      pathOptions: () => this.pathOptions(),
       pickDate: (p: { which: 'since' | 'until' }) => this.pickDate(p.which),
       pickBranches: () => this.pickBranches(),
       copy: (text: string) => vscode.env.clipboard.writeText(text),
@@ -840,6 +841,21 @@ export class LogTab implements vscode.Disposable {
     // In a multi-root log paths are absolute; each repository gets the paths inside it.
     if (this.multi) return uris.map(u => u.fsPath);
     return uris.map(u => this.repo.relPath(u.fsPath)).filter(p => !p.startsWith('..'));
+  }
+
+  /** Tracked files for the Paths filter's multi-select popup (same path format as pickPaths). */
+  private async pathOptions(): Promise<string[]> {
+    const seen = new Set<string>();
+    for (const repo of this.model.repositories) {
+      const out = await repo.execText(['ls-files'], { allowFailure: true, quiet: true, input: '' });
+      for (const line of out.split('\n')) {
+        const p = line.trim();
+        if (!p) continue;
+        seen.add(this.multi ? path.join(repo.root, p).replace(/\\/g, '/') : p);
+      }
+      if (seen.size >= 500) break;
+    }
+    return [...seen].slice(0, 500);
   }
 
   private async pickDate(which: 'since' | 'until'): Promise<number | undefined> {

@@ -61,21 +61,73 @@ body {
   padding: 0 6px 0 8px;
   flex: none;
   min-width: 0;
+  position: relative;
 }
-.filter-bar .filters {
+.filter-search {
+  display: inline-flex;
+  align-items: center;
+  flex: 0 1 auto;
+  min-width: 80px;
+}
+.filter-bar.measuring .filter-search {
+  flex: none;
+  width: 210px;
+}
+.filter-tail {
   display: flex;
   align-items: center;
   gap: 2px;
+  flex: 1 0 auto;
   min-width: 0;
-  overflow: hidden;
+}
+.filter-chips,
+.filter-actions {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  flex: none;
+}
+.filter-tail .spacer {
   flex: 1;
+  min-width: 0;
+}
+.filter-bar.layout-full .filter-overflow-toggle {
+  display: none;
+}
+.filter-bar.layout-chips .filter-chips,
+.filter-bar.layout-all .filter-chips {
+  display: none;
+}
+.filter-bar.layout-all .filter-actions {
+  display: none;
+}
+.filter-overflow-panel {
+  position: fixed;
+  z-index: 900;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 2px;
+  min-height: 34px;
+  max-width: calc(100vw - 8px);
+  padding: 3px 6px;
+  background: var(--bg-popup);
+  border: 1px solid var(--border-popup);
+  border-radius: 6px;
+  box-shadow: var(--shadow);
+  white-space: nowrap;
+}
+.filter-panel-item {
+  display: inline-flex;
+  align-items: center;
+  flex: none;
 }
 .search-field {
   display: flex;
   align-items: center;
   height: 28px;
   width: 210px;
-  flex: none;
+  flex: 1;
   border: 1px solid var(--border-control);
   border-radius: 4px;
   background: var(--bg-input);
@@ -508,6 +560,54 @@ body.col-dragging * {
   color: var(--fg-info);
   font-size: 12px;
   padding: 4px 12px 0;
+  border-top: 1px solid var(--separator);
+  margin-top: 4px;
+}
+
+/* Multi-select Paths filter popup (stays open across selections, closes on outside click). */
+.paths-popup {
+  width: 320px;
+  max-width: calc(100vw - 16px);
+}
+.paths-popup .popup-input {
+  margin: 0 8px 6px;
+  display: flex;
+}
+.paths-popup .popup-input .text-field {
+  flex: 1;
+  min-width: 0;
+}
+.paths-popup .filter-list {
+  padding: 0 4px;
+}
+.paths-popup .path-option {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 8px;
+  border-radius: 4px;
+  cursor: pointer;
+  min-width: 0;
+}
+.paths-popup .path-option:hover {
+  background: var(--bg-action-hover);
+}
+.paths-popup .path-option .path-label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  min-width: 0;
+}
+.paths-popup .paths-roots {
+  padding: 4px 10px 6px;
+  border-top: 1px solid var(--separator);
+  margin-top: 4px;
+}
+.paths-popup .paths-popup-footer {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 8px 2px;
   border-top: 1px solid var(--separator);
   margin-top: 4px;
 }
