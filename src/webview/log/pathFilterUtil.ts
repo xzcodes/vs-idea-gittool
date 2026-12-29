@@ -1,7 +1,8 @@
 import { persist, persisted } from '../lib/rpc';
 import { store } from './store';
 
-const RECENT_KEY = 'recent:paths';
+/** Only entries committed via "Select…" + Ctrl+Enter are recorded here. */
+const RECENT_KEY = 'recent:paths:select';
 
 /** Saturated repository colors used by IntelliJ's Vcs Log root labels and path/branch trees. */
 const ROOT_SWATCHES = [
@@ -25,7 +26,6 @@ export function rememberPaths(value: string[]) {
 }
 
 export function setPaths(paths: string[]) {
-  rememberPaths(paths);
   void store.setFilters({ ...store.filters, paths });
 }
 

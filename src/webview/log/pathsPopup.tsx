@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { t } from '../lib/l10n';
 import { Anchor, showPopup } from '../lib/menu';
-import { recentGroups, rootSwatch, setPaths } from './pathFilterUtil';
+import { recentGroups, rememberPaths, rootSwatch, setPaths } from './pathFilterUtil';
 import { showPathsTreeDialog } from './pathsTreeDialog';
 import { store, useStore } from './store';
 
@@ -12,6 +12,7 @@ function PathInput({ close }: { close: () => void }) {
   useEffect(() => input.current?.focus(), []);
   const apply = () => {
     const list = text.split(/\r?\n/).map(s => s.trim()).filter(Boolean);
+    rememberPaths(list);
     setPaths(list);
     close();
   };
@@ -23,6 +24,7 @@ function PathInput({ close }: { close: () => void }) {
         value={text}
         spellcheck={false}
         placeholder={t('Select one or more values separated with new lines, use Ctrl+Enter to finish')}
+        onInput={e => setText((e.currentTarget as HTMLTextAreaElement).value)}
         onKeyDown={e => {
           if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) {
             e.preventDefault();
@@ -67,9 +69,16 @@ function PathsMenu({ close, anchor }: { close: () => void; anchor: Anchor }) {
           {store.repos.map((r, i) => (
             <div class="menu-item" key={r.root} onClick={() => toggleRoot(r.root)} data-tip={r.root}>
               <span class="menu-icon">
-                <span class="root-swatch" style={{ background: rootSwatch(i) }} />
+                <input
+                  type="checkbox"
+                  class="root-check"
+                  style={{ background: rootSwatch(i), borderColor: rootSwatch(i) }}
+                  checked={selectedRoots.includes(r.root)}
+                  tabIndex={-1}
+                  onClick={e => e.stopPropagation()}
+                  onChange={() => toggleRoot(r.root)}
+                />
               </span>
-              <input type="checkbox" checked={selectedRoots.includes(r.root)} tabIndex={-1} onClick={e => e.stopPropagation()} onChange={() => toggleRoot(r.root)} />
               <span class="menu-text">{r.name}</span>
             </div>
           ))}

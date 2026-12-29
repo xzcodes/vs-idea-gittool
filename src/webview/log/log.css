@@ -574,7 +574,8 @@ body.col-dragging * {
 
 /* Paths filter popup: Select…, Select in Tree…, Roots, Recent. */
 .paths-menu {
-  min-width: 220px;
+  width: 260px;
+  max-width: calc(100vw - 16px);
 }
 .paths-menu .menu-item {
   cursor: pointer;
@@ -585,12 +586,29 @@ body.col-dragging * {
 .paths-menu .menu-item.active:not(:hover) {
   background: var(--bg-selection);
 }
-.root-swatch {
-  display: inline-block;
-  width: 12px;
-  height: 12px;
-  border-radius: 2px;
+/* Root color is the checkbox fill itself, like IntelliJ's VcsLog root filter. */
+.root-check {
+  appearance: none;
+  -webkit-appearance: none;
+  width: 14px;
+  height: 14px;
+  margin: 0;
+  border-radius: 3px;
+  border: 1px solid var(--border-control);
   flex: none;
+  position: relative;
+  cursor: pointer;
+}
+.root-check:checked::after {
+  content: '';
+  position: absolute;
+  left: 4px;
+  top: 1px;
+  width: 4px;
+  height: 8px;
+  border: solid #fff;
+  border-width: 0 1.6px 1.6px 0;
+  transform: rotate(45deg);
 }
 .paths-input-popup {
   width: 360px;
