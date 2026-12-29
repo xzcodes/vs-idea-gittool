@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Git log: with two or more commits selected, Ctrl+C (and *Copy Commit Message* in the context menu) copies the selected commit messages with author and date, one per line; the multi-selection context menu now follows IntelliJ's Vcs Log layout (#52).
+
 - Git log: when the tool window is narrow, the filter controls that do not fit collapse into a ">" arrow after the last visible chip; hovering the arrow or the area to its right reveals the full filter bar in a floating panel (like IntelliJ's Vcs Log). Truncated commit messages show the full subject on hover, and split panes clamp their saved width when the window shrinks so the log view is never squeezed out (#52).
 - Git log: Paths filter redesigned after IntelliJ's Vcs Log: *Select…* (multi-line input, Ctrl+Enter to apply), *Select in Tree…* (checkbox file tree), *Roots* checkboxes with repository colors and *Recent* entries; selecting roots also filters the Branches pane's Local/Remote/Trees to those repositories and colors branch icons by repository (#52).
 

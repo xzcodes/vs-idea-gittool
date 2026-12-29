@@ -4,6 +4,7 @@ import { t } from '../lib/l10n';
 import { anchorAt } from '../lib/menu';
 import { call } from '../lib/rpc';
 import { Icon, useDark } from '../lib/icons';
+import { commitSummary, formatDate } from './commitText';
 import { GraphCell, graphWidth, ROW_H } from './graph';
 import { commitMenu, runCommitAction } from './menus';
 import { refLabels, RefLabels } from './refs';
@@ -11,12 +12,7 @@ import { store, useStore } from './store';
 import { LogColumn, normalizeColumnOrder } from '../../shared/logColumns';
 import { useColumnDrag } from './columnDrag';
 
-/** e.g. `2026/3/20, 17:00` (24-hour, local time). */
-export function formatDate(sec: number) {
-  const d = new Date(sec * 1000);
-  const pad = (n: number) => String(n).padStart(2, '0');
-  return `${d.getFullYear()}/${d.getMonth() + 1}/${d.getDate()}, ${pad(d.getHours())}:${pad(d.getMinutes())}`;
-}
+export { formatDate } from './commitText';
 
 /** VcsLogColorManagerFactory.NEW_UI_ROOT_COLORS_OPENED_STATE (light, dark). */
 const ROOT_COLORS: [string, string][] = [
@@ -171,7 +167,10 @@ export function LogTable() {
     }
     if (ctrl && e.key.toLowerCase() === 'c') {
       e.preventDefault();
-      void call('copy', s.selectedRows().map(r => r.h).join(' '));
+      const rows = s.selectedRows();
+      // With several commits selected, Ctrl+C copies their commit messages (subject, author, date).
+      if (rows.length >= 2) void call('copy', rows.map(r => commitSummary(r, settings.preferCommitDate)).join('\n'));
+      else void call('copy', rows.map(r => r.h).join(' '));
     } else if (ctrl && e.key.toLowerCase() === 'd') {
       e.preventDefault();
       runCommitAction(store.init.mode === 'history' ? 'historyDiff' : 'showDiff');

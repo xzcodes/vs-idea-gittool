@@ -4,6 +4,7 @@ import { DEFAULT_COLUMN_ORDER, isDefaultColumnOrder } from '../../shared/logColu
 import { Anchor, MenuEntry, showMenu } from '../lib/menu';
 import { t } from '../lib/l10n';
 import { call, send } from '../lib/rpc';
+import { copyCommitMessages } from './commitText';
 import { store } from './store';
 import { goToRelative } from './table';
 
@@ -41,40 +42,70 @@ export async function commitMenu(anchor: Anchor) {
     .filter(r => r.type !== 'stash')
     .map(r => ({ label: r.type === 'tag' ? t("Tag '{0}'", r.name) : t("Branch '{0}'", r.name), children: refActions(r, current) }));
 
-  const entries: MenuEntry[] = [
-    { label: t('Copy Revision Number'), icon: 'general/copy', shortcut: 'Ctrl+C', action: a('copy') },
-    { label: t('Create Patch…'), icon: 'vcs/patch', action: a('createPatch') },
-    { label: t('Cherry-Pick'), icon: 'dvcs/cherryPick', disabled: info.operation !== 'none', action: a('cherryPick') },
-    { separator: true },
-    one ? checkoutEntry : { label: t('Checkout'), disabled: true },
-    { label: t('Show Repository at Revision'), disabled: !one, action: a('showRepositoryAtRevision') },
-    { label: t('Compare Versions'), icon: 'vcs/diff', disabled: rows.length !== 2, action: a('compareVersions') },
-    { label: t('Compare with Local'), disabled: !one, action: a('compareWithLocal') },
-    { separator: true },
-    { label: t('Reset Current Branch to Here…'), icon: 'vcs/revert', disabled: !one || store.head.detached && !store.head.hash, action: a('reset') },
-    { label: rows.length > 1 ? t('Revert Commits') : t('Revert Commit'), disabled: info.operation !== 'none', action: a('revert') },
-    { label: t('Undo Commit…'), disabled: !editable || !noMergesEditable, action: a('undo') },
-    { separator: true },
-    { label: t('Edit Commit Message…'), shortcut: 'F2', disabled: !one || !editable, action: a('reword') },
-    { label: t('Fixup…'), disabled: !one || !noMergesEditable, action: a('fixup') },
-    { label: t('Squash Into…'), disabled: !one || !noMergesEditable, action: a('squashInto') },
-    { label: rows.length > 1 ? t('Drop Commits') : t('Drop Commit'), disabled: !noMergesEditable, action: a('drop') },
-    { label: t('Squash Commits…'), disabled: rows.length < 2 || !noMergesEditable, action: a('squash') },
-    { label: t('Interactively Rebase from Here…'), disabled: !one || !noMergesEditable, action: a('interactiveRebase') },
-    { label: t('Push All up to Here…'), disabled: !one || !info.inHead || store.head.detached, action: a('pushUpTo') },
-    { label: t('Add Commits to Remote Branch…'), disabled: !info.hasRemoteBranches || info.hasMerges || !!info.mixedRoots || info.operation !== 'none', action: a('addToRemote') },
-    { separator: true },
-    ...branchGroups,
-    { label: t('New Branch…'), disabled: !one, action: a('newBranch') },
-    { label: t('New Tag…'), disabled: !one, action: a('newTag') },
-    { separator: true },
-    { label: t('Go to Child Commit'), shortcut: '←', disabled: !one, action: () => void goToRelative('child') },
-    { label: t('Go to Parent Commit'), shortcut: '→', disabled: !one, action: () => void goToRelative('parent') },
-  ];
-  if (info.webUrl) {
-    const host = /github/.test(info.webUrl) ? 'GitHub' : /gitlab/.test(info.webUrl) ? 'GitLab' : /bitbucket/.test(info.webUrl) ? 'Bitbucket' : 'Browser';
-    entries.push({ separator: true }, { label: host === 'Browser' ? t('Open in Browser') : t('Open on {0}', host), icon: host === 'GitHub' ? 'vcs/github' : 'toolwindows/web', action: () => send('openUrl', info.webUrl) });
-  }
+  const host = /github/.test(info.webUrl ?? '') ? 'GitHub' : /gitlab/.test(info.webUrl ?? '') ? 'GitLab' : /bitbucket/.test(info.webUrl ?? '') ? 'Bitbucket' : 'Browser';
+  const viewInBrowser: MenuEntry = {
+    label: t('View in browser'),
+    icon: host === 'GitHub' ? 'vcs/github' : 'toolwindows/web',
+    disabled: !info.webUrl,
+    children: info.webUrl ? [{ label: host === 'Browser' ? t('Open in Browser') : t('Open on {0}', host), action: () => send('openUrl', info.webUrl) }] : undefined,
+  };
+  const copyMessage: MenuEntry = { label: t('Copy Commit Message'), icon: 'general/copy', action: () => copyCommitMessages(rows, store.settings.preferCommitDate) };
+  const copyRevision: MenuEntry = { label: t('Copy Revision Number'), icon: 'general/copy', shortcut: one ? 'Ctrl+C' : 'Ctrl+Alt+Shift+C', action: a('copy') };
+  const entries: MenuEntry[] = one
+    ? [
+        copyRevision,
+        copyMessage,
+        { label: t('Create Patch…'), icon: 'vcs/patch', action: a('createPatch') },
+        { label: t('Cherry-Pick'), icon: 'dvcs/cherryPick', disabled: info.operation !== 'none', action: a('cherryPick') },
+        { separator: true },
+        checkoutEntry,
+        { label: t('Show Repository at Revision'), action: a('showRepositoryAtRevision') },
+        { label: t('Compare Versions'), icon: 'vcs/diff', disabled: rows.length !== 2, action: a('compareVersions') },
+        { label: t('Compare with Local'), action: a('compareWithLocal') },
+        { separator: true },
+        { label: t('Reset Current Branch to Here…'), icon: 'vcs/revert', disabled: store.head.detached && !store.head.hash, action: a('reset') },
+        { label: t('Revert Commit'), disabled: info.operation !== 'none', action: a('revert') },
+        { label: t('Undo Commit…'), disabled: !editable || !noMergesEditable, action: a('undo') },
+        { separator: true },
+        { label: t('Edit Commit Message…'), shortcut: 'F2', disabled: !editable, action: a('reword') },
+        { label: t('Fixup…'), disabled: !noMergesEditable, action: a('fixup') },
+        { label: t('Squash Into…'), disabled: !noMergesEditable, action: a('squashInto') },
+        { label: t('Drop Commit'), disabled: !noMergesEditable, action: a('drop') },
+        { label: t('Interactively Rebase from Here…'), disabled: !noMergesEditable, action: a('interactiveRebase') },
+        { label: t('Push All up to Here…'), disabled: !info.inHead || store.head.detached, action: a('pushUpTo') },
+        { label: t('Add Commits to Remote Branch…'), disabled: !info.hasRemoteBranches || info.hasMerges || !!info.mixedRoots || info.operation !== 'none', action: a('addToRemote') },
+        { separator: true },
+        ...branchGroups,
+        { label: t('New Branch…'), action: a('newBranch') },
+        { label: t('New Tag…'), action: a('newTag') },
+        { separator: true },
+        { label: t('Go to Child Commit'), shortcut: '←', action: () => void goToRelative('child') },
+        { label: t('Go to Parent Commit'), shortcut: '→', action: () => void goToRelative('parent') },
+        { separator: true },
+        viewInBrowser,
+      ]
+    : [
+        // Multi-selection context menu (IntelliJ VcsLog multi-commit actions).
+        copyMessage,
+        copyRevision,
+        { label: t('Create Patch…'), icon: 'vcs/patch', action: a('createPatch') },
+        { label: t('Cherry-Pick'), icon: 'dvcs/cherryPick', disabled: info.operation !== 'none', action: a('cherryPick') },
+        { separator: true },
+        { label: t('Show Repository at Revision'), disabled: true },
+        { label: t('Reset Current Branch to Here…'), icon: 'vcs/revert', disabled: true },
+        { label: t('Revert Commits'), disabled: info.operation !== 'none', action: a('revert') },
+        { label: t('Drop Commits'), disabled: !noMergesEditable, action: a('drop') },
+        { label: t('Squash Commits…'), disabled: !noMergesEditable, action: a('squash') },
+        { label: t('Push All up to Here…'), disabled: true },
+        { separator: true },
+        { label: t('New Branch…'), shortcut: 'Ctrl+Alt+N', disabled: true },
+        { label: t('New Tag…'), disabled: true },
+        { separator: true },
+        { label: t('Go to Child Commit'), shortcut: '←', disabled: true },
+        { label: t('Go to Parent Commit'), shortcut: '→', disabled: true },
+        { separator: true },
+        viewInBrowser,
+      ];
   showMenu(store.init.mode === 'history' ? historyMenu(info, rows.length) : entries, anchor);
 }
 

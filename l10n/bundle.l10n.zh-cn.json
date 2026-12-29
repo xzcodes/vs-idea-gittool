@@ -1325,5 +1325,7 @@
   "Show All Filters": "显示全部筛选",
   "Select Paths to Filter by": "选择要筛选的路径",
   "Select in Tree…": "在树中选择…",
-  "Select one or more values separated with new lines, use Ctrl+Enter to finish": "选择一个或多个值，以换行分隔，按 Ctrl+Enter 完成"
+  "Select one or more values separated with new lines, use Ctrl+Enter to finish": "选择一个或多个值，以换行分隔，按 Ctrl+Enter 完成",
+  "Copy Commit Message": "复制提交信息",
+  "View in browser": "在浏览器中查看"
 }
