@@ -286,7 +286,7 @@ function CollapsibleToolbar({ chips, actions }: { chips: ToolbarGroup[]; actions
     cancelHover();
     const check = (tries: number) => {
       const popup = document.querySelector('#popup-host .popup');
-      const hovering = [tailRef.current, panelRef.current, popup].some(el => el?.matches(':hover'));
+      const hovering = [panelRef.current, popup].some(el => el?.matches(':hover'));
       // Keep the panel visible while the pointer is still in the toolbar, the panel or an open filter popup.
       if (hovering) {
         if (tries > 0) closeTimer.current = window.setTimeout(() => check(tries - 1), 250);
@@ -456,7 +456,6 @@ function CollapsibleToolbar({ chips, actions }: { chips: ToolbarGroup[]; actions
       <div
         class="filter-tail"
         ref={tailRef}
-        onMouseEnter={openPanel}
         onMouseLeave={() => {
           suppressHover.current = false;
           scheduleClose();
@@ -480,6 +479,8 @@ function CollapsibleToolbar({ chips, actions }: { chips: ToolbarGroup[]; actions
           data-tip={t('Show All Filters')}
           aria-label={t('Show All Filters')}
           style={{ display: fit.showArrow ? undefined : 'none' }}
+          onMouseEnter={openPanel}
+          onMouseLeave={scheduleClose}
           onClick={() => {
             if (panelOpen && pinned) {
               suppressHoverUntilOutside();
