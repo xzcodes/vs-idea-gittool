@@ -91,15 +91,15 @@ body {
   flex: 1;
   min-width: 0;
 }
-.filter-bar.layout-full .filter-overflow-toggle {
-  display: none;
+.filter-chip-slot {
+  display: inline-flex;
+  align-items: center;
+  flex: none;
 }
-.filter-bar.layout-chips .filter-chips,
-.filter-bar.layout-all .filter-chips {
-  display: none;
-}
-.filter-bar.layout-all .filter-actions {
-  display: none;
+.filter-bar.measuring .filter-overflow-toggle,
+.filter-bar.measuring .filter-actions,
+.filter-bar.measuring .filter-chip-slot {
+  display: inline-flex !important;
 }
 .filter-overflow-panel {
   position: fixed;

@@ -6,7 +6,7 @@ import { Icon } from '../lib/icons';
 import { t } from '../lib/l10n';
 import { Anchor, anchorBelow, MenuEntry, closePopup, showMenu } from '../lib/menu';
 import { call, persist, persisted } from '../lib/rpc';
-import { computeToolbarLayout, FilterBarLayout } from './filterBarLayout';
+import { computeToolbarFit, ToolbarFit } from './filterBarLayout';
 import { graphOptionsMenu, runCommitAction, viewOptionsMenu } from './menus';
 import { showPathsPopup } from './pathsPopup';
 import { store, useStore } from './store';
@@ -231,19 +231,20 @@ interface ButtonDef {
 type ToolbarGroup = { id: string; separator?: boolean; chip?: ChipDef; button?: ButtonDef };
 
 /**
- * Log toolbar with IntelliJ-style overflow: when the tool window is narrow, the filter chips
- * collapse into a single ">" arrow next to the search field. Hovering the arrow or the area
- * to the right of the search field reveals the full filter bar in a floating panel.
+ * Log toolbar with IntelliJ-style overflow: shows as many filter chips inline as fit, and
+ * collapses the remaining ones into a ">" arrow. Hovering the arrow or the area to its right
+ * reveals the full filter bar in a floating panel.
  */
 function CollapsibleToolbar({ chips, actions }: { chips: ToolbarGroup[]; actions: ToolbarGroup[] }) {
   const barRef = useRef<HTMLDivElement>(null);
   const searchRef = useRef<HTMLDivElement>(null);
   const arrowRef = useRef<HTMLButtonElement>(null);
   const chipsRef = useRef<HTMLDivElement>(null);
+  const chipRefs = useRef<(HTMLSpanElement | null)[]>([]);
   const actionsRef = useRef<HTMLDivElement>(null);
   const tailRef = useRef<HTMLDivElement>(null);
   const panelRef = useRef<HTMLDivElement>(null);
-  const [layout, setLayout] = useState<FilterBarLayout>('full');
+  const [fit, setFit] = useState<ToolbarFit>({ visibleChips: chips.length, showArrow: false, showActions: true });
   const [panelOpen, setPanelOpen] = useState(false);
   const [pinned, setPinned] = useState(false);
   const [panelLeft, setPanelLeft] = useState(0);
@@ -296,7 +297,7 @@ function CollapsibleToolbar({ chips, actions }: { chips: ToolbarGroup[]; actions
   };
 
   const openPanel = () => {
-    if (layout === 'full' || suppressHover.current) return;
+    if (!fit.showArrow || suppressHover.current) return;
     cancelClose();
     hoverArmed.current = false;
     armedAt.current = performance.now();
@@ -334,32 +335,29 @@ function CollapsibleToolbar({ chips, actions }: { chips: ToolbarGroup[]; actions
     hoverTimer.current = window.setTimeout(fn, 220);
   };
 
-  // Measure the natural widths of the groups and decide how much must collapse.
+  // Measure the natural widths of every chip and decide how many fit inline.
   useLayoutEffect(() => {
     const measure = () => {
       const bar = barRef.current;
       const search = searchRef.current;
-      const chips = chipsRef.current;
       const actions = actionsRef.current;
       const arrow = arrowRef.current;
-      if (!bar || !search || !chips || !actions || !arrow) return;
-      bar.classList.remove('layout-full', 'layout-chips', 'layout-all');
+      if (!bar || !search || !actions || !arrow) return;
       bar.classList.add('measuring');
       const cs = getComputedStyle(bar);
       const gap = parseFloat(cs.columnGap || cs.gap || '0') || 0;
       const pad = (parseFloat(cs.paddingLeft) || 0) + (parseFloat(cs.paddingRight) || 0);
-      const next = computeToolbarLayout(
+      const next = computeToolbarFit(
         bar.clientWidth - pad,
         search.getBoundingClientRect().width,
-        chips.getBoundingClientRect().width,
+        chipRefs.current.map(el => (el ? el.getBoundingClientRect().width : 0)),
         actions.getBoundingClientRect().width,
         arrow.getBoundingClientRect().width,
         gap,
       );
       bar.classList.remove('measuring');
-      bar.classList.add(`layout-${next}`);
-      setLayout(prev => {
-        if (prev !== next) setPanelOpen(false);
+      setFit(prev => {
+        if (prev.visibleChips !== next.visibleChips || prev.showArrow !== next.showArrow || prev.showActions !== next.showActions) setPanelOpen(false);
         return next;
       });
     };
@@ -399,7 +397,7 @@ function CollapsibleToolbar({ chips, actions }: { chips: ToolbarGroup[]; actions
           onClear={def.onClear}
         />
       );
-      if (!inPanel) return <span key={g.id}>{node}</span>;
+      if (!inPanel) return node;
       return (
         <span
           key={g.id}
@@ -443,10 +441,10 @@ function CollapsibleToolbar({ chips, actions }: { chips: ToolbarGroup[]; actions
     );
   };
 
-  const panelGroups = [...(layout === 'full' ? [] : chips), ...(layout === 'all' ? [{ id: 'panel-sep', separator: true }, ...actions] : [])];
+  const panelGroups = [...chips, ...(!fit.showActions ? [{ id: 'panel-sep', separator: true }, ...actions] : [])];
 
   return (
-    <div class={`filter-bar layout-${layout}`} ref={barRef}>
+    <div class="filter-bar" ref={barRef}>
       <div class="filter-search" ref={searchRef}>
         <SearchField />
       </div>
@@ -459,11 +457,24 @@ function CollapsibleToolbar({ chips, actions }: { chips: ToolbarGroup[]; actions
           scheduleClose();
         }}
       >
+        <div class="filter-chips" ref={chipsRef}>
+          {chips.map((g, i) => (
+            <span
+              class="filter-chip-slot"
+              key={g.id}
+              ref={el => { chipRefs.current[i] = el; }}
+              style={{ display: i < fit.visibleChips ? undefined : 'none' }}
+            >
+              {renderGroup(g, false)}
+            </span>
+          ))}
+        </div>
         <button
           ref={arrowRef}
           class="action-button filter-overflow-toggle"
           data-tip={t('Show All Filters')}
           aria-label={t('Show All Filters')}
+          style={{ display: fit.showArrow ? undefined : 'none' }}
           onClick={() => {
             if (panelOpen && pinned) {
               suppressHoverUntilOutside();
@@ -479,16 +490,13 @@ function CollapsibleToolbar({ chips, actions }: { chips: ToolbarGroup[]; actions
         >
           <Icon name="general/chevronRight" />
         </button>
-        <div class="filter-chips" ref={chipsRef}>
-          {chips.map(g => renderGroup(g, false))}
-        </div>
         <span class="spacer" />
-        <div class="filter-actions" ref={actionsRef}>
+        <div class="filter-actions" ref={actionsRef} style={{ display: fit.showActions ? undefined : 'none' }}>
           {actions.map(g => renderGroup(g, false))}
         </div>
       </div>
       {panelOpen &&
-        layout !== 'full' &&
+        fit.showArrow &&
         createPortal(
           <div
             class="filter-overflow-panel"
