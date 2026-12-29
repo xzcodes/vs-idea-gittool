@@ -92,17 +92,7 @@ export function BranchesPanel({ onHide }: { onHide: () => void }) {
     const leaf = (r: MergedRef, label: string): Node => {
       const kinds = r.current ? (['head'] as const) : r.type === 'remote' ? (['remote'] as const) : r.type === 'tag' ? (['tag'] as const) : (['local'] as const);
       const repoNames = merged ? (r.all ?? [r]).map(x => repoName(x.root)).join(', ') : undefined;
-      const roots = [...new Set((r.all ?? [r]).map(x => x.root).filter((x): x is string => !!x))];
-      const repoIndex = roots.length === 1 ? s.repos.findIndex(x => x.root === roots[0]) : -1;
-      const icon = r.favorite ? (
-        <Icon name="nodes/star" />
-      ) : s.init.multi && repoIndex >= 0 ? (
-        <span class="ref-icon root-colored" style={{ background: rootSwatch(repoIndex) }} />
-      ) : r.type !== 'tag' ? (
-        <RefIcon kinds={[...kinds]} />
-      ) : (
-        <Icon name="nodes/tag" />
-      );
+      const icon = r.favorite ? <Icon name="nodes/star" /> : r.type !== 'tag' ? <RefIcon kinds={[...kinds]} /> : <Icon name="nodes/tag" />;
       return {
         key: `ref:${merged ? '*' : (r.root ?? '')}:${r.fullName}`,
         label,
@@ -152,7 +142,9 @@ export function BranchesPanel({ onHide }: { onHide: () => void }) {
               key: `${prefix}@${repo.root}`,
               label: repo.name,
               text: repo.name,
-              icon: 'nodes/folder',
+              // In a multi-root log the repository color sits on its group node, not on every branch row.
+              prefix: s.init.multi ? <span class="ref-icon root-colored" style={{ background: rootSwatch(repo.color) }} /> : undefined,
+              icon: s.init.multi ? undefined : 'nodes/folder',
               tip: repo.root,
               data: { group: `${prefix}@${repo.root}` },
               children: build(
