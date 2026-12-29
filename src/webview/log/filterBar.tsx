@@ -441,7 +441,9 @@ function CollapsibleToolbar({ chips, actions }: { chips: ToolbarGroup[]; actions
     );
   };
 
-  const panelGroups = [...chips, ...(!fit.showActions ? [{ id: 'panel-sep', separator: true }, ...actions] : [])];
+  // Only the controls that did not fit inline belong in the overflow panel; trim dangling separators.
+  const hiddenChips = chips.slice(fit.visibleChips).filter((g, i, arr) => !(g.separator && (i === 0 || i === arr.length - 1)));
+  const panelGroups = [...hiddenChips, ...(!fit.showActions ? [{ id: 'panel-sep', separator: true }, ...actions] : [])];
 
   return (
     <div class="filter-bar" ref={barRef}>
