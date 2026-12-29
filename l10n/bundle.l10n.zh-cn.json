@@ -1323,6 +1323,7 @@
   "API key stored.": "API 密钥已存储。",
   "API key removed.": "API 密钥已删除。",
   "Show All Filters": "显示全部筛选",
-  "Filter paths": "筛选路径",
-  "No paths found": "未找到路径"
+  "Select Paths to Filter by": "选择要筛选的路径",
+  "Select in Tree…": "在树中选择…",
+  "Select one or more values separated with new lines, use Ctrl+Enter to finish": "选择一个或多个值，以换行分隔，按 Ctrl+Enter 完成"
 }

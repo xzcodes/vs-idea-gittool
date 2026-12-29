@@ -322,6 +322,14 @@ body {
 .ref-icon.multi {
   background: linear-gradient(90deg, var(--c1) 50%, var(--c2) 50%);
 }
+/* Multi-root branch icon: repository color square (VcsLogColorManager). */
+.ref-icon.root-colored {
+  width: 12px;
+  height: 12px;
+  border-radius: 2px;
+  -webkit-mask: none;
+  mask: none;
+}
 .cell.author {
   color: var(--fg);
 }
@@ -564,52 +572,112 @@ body.col-dragging * {
   margin-top: 4px;
 }
 
-/* Multi-select Paths filter popup (stays open across selections, closes on outside click). */
-.paths-popup {
-  width: 320px;
-  max-width: calc(100vw - 16px);
+/* Paths filter popup: Select…, Select in Tree…, Roots, Recent. */
+.paths-menu {
+  min-width: 220px;
 }
-.paths-popup .popup-input {
-  margin: 0 8px 6px;
-  display: flex;
-}
-.paths-popup .popup-input .text-field {
-  flex: 1;
-  min-width: 0;
-}
-.paths-popup .filter-list {
-  padding: 0 4px;
-}
-.paths-popup .path-option {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  padding: 4px 8px;
-  border-radius: 4px;
+.paths-menu .menu-item {
   cursor: pointer;
-  min-width: 0;
 }
-.paths-popup .path-option:hover {
+.paths-menu .menu-item:hover {
   background: var(--bg-action-hover);
 }
-.paths-popup .path-option .path-label {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  min-width: 0;
+.paths-menu .menu-item.active:not(:hover) {
+  background: var(--bg-selection);
 }
-.paths-popup .paths-roots {
-  padding: 4px 10px 6px;
-  border-top: 1px solid var(--separator);
-  margin-top: 4px;
+.root-swatch {
+  display: inline-block;
+  width: 12px;
+  height: 12px;
+  border-radius: 2px;
+  flex: none;
 }
-.paths-popup .paths-popup-footer {
+.paths-input-popup {
+  width: 360px;
+  max-width: calc(100vw - 16px);
+  padding: 6px;
+}
+.paths-input-popup .paths-input {
+  width: 100%;
+  height: 76px;
+  resize: vertical;
+  font-family: inherit;
+}
+.paths-input-popup .paths-input-hint {
+  color: var(--fg-secondary);
+  font-size: 12px;
+  padding: 6px 2px 2px;
+}
+
+/* "Select Paths to Filter by" tree dialog. */
+.path-tree-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 1500;
+  background: rgba(0, 0, 0, 0.45);
   display: flex;
   align-items: center;
-  gap: 6px;
-  padding: 6px 8px 2px;
+  justify-content: center;
+}
+.path-tree-dialog {
+  width: 560px;
+  max-width: calc(100vw - 32px);
+  height: 440px;
+  max-height: calc(100vh - 32px);
+  background: var(--bg-popup);
+  border: 1px solid var(--border-popup);
+  border-radius: 8px;
+  box-shadow: var(--shadow);
+  display: flex;
+  flex-direction: column;
+}
+.path-tree-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 8px 12px;
+  font-weight: 600;
+  border-bottom: 1px solid var(--separator);
+}
+.path-tree-body {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  padding: 6px 8px;
+}
+.path-tree-row {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  height: 26px;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.path-tree-row:hover {
+  background: var(--bg-action-hover);
+}
+.path-tree-chevron {
+  width: 16px;
+  height: 16px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+}
+.path-tree-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  min-width: 0;
+}
+.path-tree-footer {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  padding: 8px 12px;
   border-top: 1px solid var(--separator);
-  margin-top: 4px;
 }
 
 /* Root color strip of the multi-root log (VcsLogColorManager), with names when "Root Names" is on. Consecutive

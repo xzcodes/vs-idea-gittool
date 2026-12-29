@@ -8,6 +8,7 @@ import { t } from '../lib/l10n';
 import { anchorAt, MenuEntry, showMenu } from '../lib/menu';
 import { call, persist, persisted, send } from '../lib/rpc';
 import { MergedRef, refActions, refRoots, sendBranchAction } from './menus';
+import { rootSwatch } from './pathFilterUtil';
 import { RefIcon } from './refs';
 import { store, useStore } from './store';
 
@@ -91,6 +92,17 @@ export function BranchesPanel({ onHide }: { onHide: () => void }) {
     const leaf = (r: MergedRef, label: string): Node => {
       const kinds = r.current ? (['head'] as const) : r.type === 'remote' ? (['remote'] as const) : r.type === 'tag' ? (['tag'] as const) : (['local'] as const);
       const repoNames = merged ? (r.all ?? [r]).map(x => repoName(x.root)).join(', ') : undefined;
+      const roots = [...new Set((r.all ?? [r]).map(x => x.root).filter((x): x is string => !!x))];
+      const repoIndex = roots.length === 1 ? s.repos.findIndex(x => x.root === roots[0]) : -1;
+      const icon = r.favorite ? (
+        <Icon name="nodes/star" />
+      ) : s.init.multi && repoIndex >= 0 ? (
+        <span class="ref-icon root-colored" style={{ background: rootSwatch(repoIndex) }} />
+      ) : r.type !== 'tag' ? (
+        <RefIcon kinds={[...kinds]} />
+      ) : (
+        <Icon name="nodes/tag" />
+      );
       return {
         key: `ref:${merged ? '*' : (r.root ?? '')}:${r.fullName}`,
         label,
@@ -104,7 +116,7 @@ export function BranchesPanel({ onHide }: { onHide: () => void }) {
               sendBranchAction('toggleFavorite', r);
             }}
           >
-            {r.favorite ? <Icon name="nodes/star" /> : r.type !== 'tag' ? <RefIcon kinds={[...kinds]} /> : <Icon name="nodes/tag" />}
+            {icon}
           </span>
         ),
         hint: (
@@ -125,10 +137,12 @@ export function BranchesPanel({ onHide }: { onHide: () => void }) {
     };
     // Show My Branches: only local branches whose exclusive commits are all mine.
     const mine = (r: Ref) => !settings.showMyBranches || !s.myBranches || s.myBranches.has(s.init.multi ? `${r.root}\0${r.fullName}` : r.fullName);
+    const roots = s.filters.roots;
+    const inRoot = (r: Ref) => !roots?.length || roots.includes(r.root ?? '');
     const list = (refs: Ref[]): MergedRef[] => (merged ? mergeByName(refs) : refs);
-    const locals = list(s.refs.filter(r => r.type === 'local' && match(r) && mine(r))).sort(branchSort);
-    const remotes = settings.showMyBranches ? [] : list(s.refs.filter(r => r.type === 'remote' && match(r))).sort(branchSort);
-    const tags = list(s.refs.filter(r => r.type === 'tag' && match(r))).sort((a, b) => compareRefNames(a.name, b.name));
+    const locals = list(s.refs.filter(r => r.type === 'local' && inRoot(r) && match(r) && mine(r))).sort(branchSort);
+    const remotes = settings.showMyBranches ? [] : list(s.refs.filter(r => r.type === 'remote' && inRoot(r) && match(r))).sort(branchSort);
+    const tags = list(s.refs.filter(r => r.type === 'tag' && inRoot(r) && match(r))).sort((a, b) => compareRefNames(a.name, b.name));
     // Group by Repository: an extra level with one node per repository under Local / Remote / Tags.
     const perRepo = (refs: Ref[], prefix: string, build: (list: Ref[], key: string) => Node[]): Node[] =>
       byRepo
@@ -170,12 +184,12 @@ export function BranchesPanel({ onHide }: { onHide: () => void }) {
         children: groupByDirectory(refs, `${key}/${remote}`, r => r.name.slice(remote.length + 1), leaf, byDirectory),
       }));
     };
-    if (remotes.length || (!q && !settings.showMyBranches && s.refs.some(r => r.type === 'remote')))
+    if (remotes.length || (!q && !settings.showMyBranches && s.refs.some(r => r.type === 'remote' && inRoot(r))))
       out.push({ key: 'remote', label: t('Remote'), text: t('Remote'), icon: 'nodes/folder', data: { group: 'remote' }, children: perRepo(remotes, 'remote', remoteNodes) });
     if (settings.branchesShowTags)
       out.push({ key: 'tags', label: t('Tags'), text: t('Tags'), icon: 'nodes/folder', data: { group: 'tags' }, children: perRepo(tags, 'tags', list => list.map(x => leaf(x, x.name))) });
     return out;
-  }, [s.refs, search, settings.branchesGroupByDirectory, settings.branchesGroupByRepository, settings.branchesShowTags, settings.showMyBranches, s.myBranches, current, s.head.hash, s.repos]);
+  }, [s.refs, s.filters.roots, search, settings.branchesGroupByDirectory, settings.branchesGroupByRepository, settings.branchesShowTags, settings.showMyBranches, s.myBranches, current, s.head.hash, s.repos]);
 
   useEffect(() => {
     if (settings.showMyBranches && !s.myBranches) void store.loadMyBranches();

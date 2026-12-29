@@ -188,7 +188,10 @@ function dateMenu(): MenuEntry[] {
 
 function pathsText(f: LogFiltersDto): string | undefined {
   const names = (f.roots ?? []).map(root => store.repos.find(r => r.root === root)?.name ?? root);
-  const paths = f.paths.map(p => (p.startsWith('/') || /^[a-zA-Z]:/.test(p) ? p.slice(p.replace(/\\/g, '/').lastIndexOf('/') + 1) : p));
+  const paths = f.paths.map(p => {
+    const n = p.replace(/\\/g, '/').replace(/\/+$/, '');
+    return n.startsWith('/') || /^[a-zA-Z]:/.test(n) ? n.slice(n.lastIndexOf('/') + 1) : n;
+  });
   const all = [...names, ...paths];
   return all.length ? all.join(', ') : undefined;
 }

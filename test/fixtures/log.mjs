@@ -158,6 +158,19 @@ export async function handle(method, params) {
       return ['detachhead <detachhead@users.noreply.github.com>', 'Tomasz Blachut <t@x>'];
     case 'pathOptions':
       return files;
+    case 'pathTree':
+      return [
+        { name: 'admin (E:/eseaskyProject/admin)', path: 'E:/eseaskyProject/admin', dir: true, children: [
+          { name: 'src', path: 'E:/eseaskyProject/admin/src', dir: true, children: [
+            { name: 'Main.java', path: 'E:/eseaskyProject/admin/src/Main.java', dir: false },
+          ] },
+          { name: 'README.md', path: 'E:/eseaskyProject/admin/README.md', dir: false },
+        ] },
+        { name: 'docs (E:/eseaskyProject/docs)', path: 'E:/eseaskyProject/docs', dir: true, children: [
+          { name: 'superpowers', path: 'E:/eseaskyProject/docs/superpowers', dir: true, children: [] },
+          { name: '开发方案', path: 'E:/eseaskyProject/docs/开发方案', dir: true, children: [] },
+        ] },
+      ];
     case 'setFilters':
       return { total: rows.length, done: true, title: 'Log: on HEAD in' };
     default:

@@ -236,3 +236,11 @@ export interface FileDiffResult {
   oldTotal: number;
   newTotal: number;
 }
+
+/** A node of the "Select Paths to Filter by" tree. `path` uses the same format as LogFilters.paths. */
+export interface PathTreeNode {
+  name: string;
+  path: string;
+  dir: boolean;
+  children?: PathTreeNode[];
+}

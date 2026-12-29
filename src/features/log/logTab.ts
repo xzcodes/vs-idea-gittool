@@ -1,3 +1,4 @@
+import * as fs from 'node:fs/promises';
 import * as path from 'node:path';
 import * as vscode from 'vscode';
 import { translate } from '../../shared/l10n';
@@ -16,6 +17,7 @@ import {
   LogMode,
   LogRepo,
   LogUiSettings,
+  PathTreeNode,
   RefreshEvent,
   RowData,
   RowsResult,
@@ -151,6 +153,7 @@ export class LogTab implements vscode.Disposable {
       command: (p: { id: string; args?: unknown }) => vscode.commands.executeCommand(p.id, p.args),
       pickPaths: () => this.pickPaths(),
       pathOptions: () => this.pathOptions(),
+      pathTree: () => this.pathTree(),
       pickDate: (p: { which: 'since' | 'until' }) => this.pickDate(p.which),
       pickBranches: () => this.pickBranches(),
       copy: (text: string) => vscode.env.clipboard.writeText(text),
@@ -856,6 +859,41 @@ export class LogTab implements vscode.Disposable {
       if (seen.size >= 500) break;
     }
     return [...seen].slice(0, 500);
+  }
+
+  /** Directory/file tree for the "Select Paths to Filter by" dialog (same path format as pickPaths). */
+  private async pathTree(): Promise<PathTreeNode[]> {
+    const skip = new Set(['.git', 'node_modules', '.idea', 'dist', 'out', 'target', 'build']);
+    const LIMIT = 600;
+    let count = 0;
+    const walk = async (dir: string, prefix: string, depth: number): Promise<PathTreeNode[]> => {
+      if (depth >= 4 || count >= LIMIT) return [];
+      let entries;
+      try {
+        entries = await fs.readdir(dir, { withFileTypes: true });
+      } catch {
+        return [];
+      }
+      entries.sort((a, b) => Number(b.isDirectory()) - Number(a.isDirectory()) || a.name.localeCompare(b.name));
+      const out: PathTreeNode[] = [];
+      for (const e of entries) {
+        if (count >= LIMIT) break;
+        if (skip.has(e.name)) continue;
+        const childPath = prefix ? `${prefix}/${e.name}` : e.name;
+        const node: PathTreeNode = { name: e.name, path: childPath, dir: e.isDirectory() };
+        count++;
+        if (e.isDirectory()) node.children = await walk(path.join(dir, e.name), childPath, depth + 1);
+        out.push(node);
+      }
+      return out;
+    };
+    if (!this.multi) return walk(this.repo.root, '', 0);
+    const out: PathTreeNode[] = [];
+    for (const repo of this.model.repositories) {
+      const prefix = repo.root.replace(/\\/g, '/');
+      out.push({ name: `${repo.name} (${repo.root})`, path: prefix, dir: true, children: await walk(repo.root, prefix, 0) });
+    }
+    return out;
   }
 
   private async pickDate(which: 'since' | 'until'): Promise<number | undefined> {

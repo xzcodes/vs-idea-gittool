@@ -3,7 +3,7 @@
 ## Unreleased
 
 - Git log: when the tool window is narrow, the filter controls that do not fit collapse into a ">" arrow after the last visible chip; hovering the arrow or the area to its right reveals the full filter bar in a floating panel (like IntelliJ's Vcs Log). Truncated commit messages show the full subject on hover, and split panes clamp their saved width when the window shrinks so the log view is never squeezed out (#52).
-- Git log: the Paths filter now opens a multi-select popup with searchable tracked paths and checkboxes; selections apply immediately and the popup stays open for further choices until you click elsewhere (#52).
+- Git log: Paths filter redesigned after IntelliJ's Vcs Log: *Select…* (multi-line input, Ctrl+Enter to apply), *Select in Tree…* (checkbox file tree), *Roots* checkboxes with repository colors and *Recent* entries; selecting roots also filters the Branches pane's Local/Remote/Trees to those repositories and colors branch icons by repository (#52).
 
 ## 0.5.1
 
